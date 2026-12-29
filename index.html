@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Classroom Games Hub</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; padding: 20px; }
+    .container { max-width: 900px; margin: 0 auto; }
+    h1 { text-align: center; color: #38bdf8; margin-bottom: 24px; }
+    .card { background: #1e293b; border-radius: 12px; padding: 20px; margin-bottom: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+    h2 { margin-top: 0; color: #e2e8f0; border-bottom: 1px solid #334155; padding-bottom: 10px; }
+    label { display: block; margin: 12px 0 6px; font-weight: 600; color: #cbd5e1; }
+    select, input, textarea { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 1rem; }
+    textarea { min-height: 120px; font-family: monospace; }
+    button { background: #38bdf8; color: #0f172a; border: none; padding: 12px 20px; border-radius: 8px; font-weight: 700; font-size: 1rem; cursor: pointer; margin-top: 12px; }
+    button:hover { background: #7dd3fc; }
+    .btn-green { background: #22c55e; color: #052e16; }
+    .btn-green:hover { background: #4ade80; }
+    .btn-red { background: #ef4444; color: #fff; font-size: 0.85rem; padding: 8px 14px; }
+    .row { display: flex; gap: 16px; flex-wrap: wrap; }
+    .col { flex: 1; min-width: 240px; }
+    .lb-item { display: flex; justify-content: space-between; padding: 10px 14px; background: #0f172a; border-radius: 8px; margin-top: 8px; }
+    .hint { font-size: 0.85rem; color: #94a3b8; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Classroom Marble Race Hub</h1>
+
+    <!-- LAUNCH GAME -->
+    <div class="card">
+      <h2>1. Launch a Live Game</h2>
+      <div class="row">
+        <div class="col">
+          <label for="launchGrade">Select Grade Room</label>
+          <select id="launchGrade">
+            <option value="grade1">Grade 1</option>
+            <option value="grade2">Grade 2</option>
+            <option value="grade3">Grade 3</option>
+            <option value="grade4">Grade 4</option>
+            <option value="grade5">Grade 5</option>
+            <option value="grade6">Grade 6</option>
+          </select>
+        </div>
+        <div class="col">
+          <label for="launchSet">Select Vocabulary Set</label>
+          <select id="launchSet"><option value="">Loading sets...</option></select>
+        </div>
+      </div>
+      <button class="btn-green" onclick="launchGame()">Open Projector Screen (Host Game)</button>
+    </div>
+
+    <!-- CREATE VOCABULARY SET -->
+    <div class="card">
+      <h2>2. Create a Vocabulary Set</h2>
+      <label for="setTitle">Set Title (e.g., Unit 3 Animals)</label>
+      <input type="text" id="setTitle" placeholder="Enter set title...">
+      <label for="vocabInput">Words & Definitions (one per line, separated by a dash)</label>
+      <textarea id="vocabInput" placeholder="Apple - A red or green fruit&#10;Sun - The star at the center of our solar system&#10;Ocean - A very large body of salt water&#10;Library - A place where you borrow books"></textarea>
+      <div class="hint">Add at least 4 words so the game can automatically build 4-choice quiz questions.</div>
+      <button onclick="saveVocabSet()">Save Vocabulary Set</button>
+    </div>
+
+    <!-- LEADERBOARDS -->
+    <div class="card">
+      <h2>3. Grade Leaderboards</h2>
+      <label for="lbGrade">View Room</label>
+      <select id="lbGrade" onchange="loadLeaderboard()">
+        <option value="grade1">Grade 1</option>
+        <option value="grade2">Grade 2</option>
+        <option value="grade3">Grade 3</option>
+        <option value="grade4">Grade 4</option>
+        <option value="grade5">Grade 5</option>
+        <option value="grade6">Grade 6</option>
+      </select>
+      <div id="lbList" style="margin-top:12px;">Loading...</div>
+      <button class="btn-red" onclick="clearLeaderboard()">Clear This Grade's Leaderboard</button>
+    </div>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <script>
+    function loadSets() {
+      db.ref('vocabSets').on('value', snap => {
+        const select = document.getElementById('launchSet');
+        select.innerHTML = '';
+        const data = snap.val();
+        if (!data) {
+          select.innerHTML = '<option value="">No sets yet — create one below!</option>';
+          return;
+        }
+        Object.entries(data).forEach(([id, set]) => {
+          const opt = document.createElement('option');
+          opt.value = id;
+          opt.textContent = `${set.title} (${set.items.length} words)`;
+          select.appendChild(opt);
+        });
+      });
+    }
+
+    function saveVocabSet() {
+      const title = document.getElementById('setTitle').value.trim();
+      const raw = document.getElementById('vocabInput').value.trim();
+      if (!title || !raw) return alert('Please enter a title and vocabulary words.');
+
+      const items = raw.split('\n').map(line => {
+        const parts = line.split('-');
+        if (parts.length < 2) return null;
+        return { word: parts[0].trim(), def: parts.slice(1).join('-').trim() };
+      }).filter(Boolean);
+
+      if (items.length < 4) return alert('Please enter at least 4 lines in "Word - Definition" format.');
+
+      db.ref('vocabSets').push({ title, items }).then(() => {
+        alert('Vocabulary set saved!');
+        document.getElementById('setTitle').value = '';
+        document.getElementById('vocabInput').value = '';
+      });
+    }
+
+    function launchGame() {
+      const room = document.getElementById('launchGrade').value;
+      const setId = document.getElementById('launchSet').value;
+      if (!setId) return alert('Please create and select a vocabulary set first.');
+      window.location.href = `host.html?room=${room}&set=${setId}`;
+    }
+
+    let currentLbRef = null;
+    function loadLeaderboard() {
+      const room = document.getElementById('lbGrade').value;
+      if (currentLbRef) currentLbRef.off();
+      currentLbRef = db.ref(`rooms/${room}/leaderboard`);
+      currentLbRef.on('value', snap => {
+        const list = document.getElementById('lbList');
+        const data = snap.val();
+        if (!data) {
+          list.innerHTML = '<div class="hint">No scores recorded yet for this grade.</div>';
+          return;
+        }
+        const sorted = Object.entries(data).sort((a, b) => b[1] - a[1]);
+        list.innerHTML = sorted.map(([name, pts], i) =>
+          `<div class="lb-item"><span><strong>#${i + 1}</strong> ${name}</span><span>${pts} pts</span></div>`
+        ).join('');
+      });
+    }
+
+    function clearLeaderboard() {
+      const room = document.getElementById('lbGrade').value;
+      if (confirm(`Clear all leaderboard scores for ${room}?`)) {
+        db.ref(`rooms/${room}/leaderboard`).remove();
+      }
+    }
+
+    loadSets();
+    loadLeaderboard();
+  </script>
+</body>
+</html>
