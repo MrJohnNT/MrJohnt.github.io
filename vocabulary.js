@@ -2,6 +2,10 @@
 const vocabularyPrefix = 'marble-race.vocab.v1:';
 
 function isVocabularySet(set) {
+  if (set?.format === 2) {
+    return typeof set.title === 'string' && typeof set.source === 'string' &&
+      set.source.length <= 100000 && Number.isInteger(set.count) && set.count > 0 && set.count <= 200;
+  }
   return typeof set?.title === 'string' && Array.isArray(set.items) &&
     set.items.length >= 4 && set.items.every(item =>
       typeof item?.word === 'string' && typeof item.def === 'string');

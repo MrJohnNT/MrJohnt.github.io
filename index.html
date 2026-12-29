@@ -31,8 +31,9 @@
     #classStatus:empty, #setStatus:empty { display: none; }
     button:disabled { opacity: .65; cursor: wait; }
   </style>
+  <link rel="stylesheet" href="activities.css">
 </head>
-<body>
+<body class="hub">
   <div class="container">
     <h1>Classroom Marble Race Hub</h1>
 
@@ -45,7 +46,7 @@
           <select id="launchGrade"></select>
         </div>
         <div class="col">
-          <label for="launchSet">Select Vocabulary Set</label>
+          <label for="launchSet">Select Activity Set</label>
           <select id="launchSet"><option value="">Loading sets...</option></select>
           <div class="hint" id="setWarning" role="status"></div>
           <button type="button" id="retryVocab" hidden onclick="retryVocabulary()">Retry online save</button>
@@ -70,17 +71,60 @@
       <div id="classStatus" role="status"></div>
     </div>
 
-    <!-- CREATE VOCABULARY SET -->
-    <div class="card">
-      <h2>2. Create a Vocabulary Set</h2>
-      <label for="setTitle">Set Title (e.g., Unit 3 Animals)</label>
-      <input type="text" id="setTitle" placeholder="Enter set title...">
-      <label for="vocabInput">Words &amp; Definitions (one pair per line)</label>
-      <textarea id="vocabInput" placeholder="Apple - A red or green fruit&#10;Sun - The star at the center of our solar system&#10;Ocean - A very large body of salt water&#10;Library - A place where you borrow books"></textarea>
-      <div class="hint">Add at least 4 pairs. Separate each word and definition with a dash, colon or tab.</div>
-      <button type="button" id="saveVocab" onclick="saveVocabSet()">Save Vocabulary Set</button>
+    <!-- ACTIVITY IMPORT -->
+    <section class="card author" aria-labelledby="authorHeading">
+      <h2 id="authorHeading">2. Create Activity Set</h2>
+      <div class="author-row">
+        <button type="button" class="secondary" id="copyPrompt">Copy ChatGPT prompt</button>
+        <button type="button" class="secondary" id="sampleLesson">Try example · 18 activities</button>
+      </div>
+      <div id="promptStatus" role="status"></div>
+      <details id="formatHelp">
+        <summary>How to create a set with ChatGPT</summary>
+        <ol>
+          <li>Copy the prompt and paste it into ChatGPT. Add your words or a textbook photo and tell it the grade and activities you want.</li>
+          <li>Paste the reply below or upload it as a plain text file. Each heading selects the activity for the lines below it.</li>
+          <li>Try the rounds, edit the text if needed, then save. The new set will be selected above.</li>
+        </ol>
+        <p>For choice questions, put the correct answer first. The game shuffles the choices. For a classic vocabulary quiz, paste at least four <strong>word - definition</strong> pairs without headings.</p>
+        <a href="activity-example.txt" download>Download example (.txt)</a>
+        <label for="promptText">Prompt and format examples</label>
+        <textarea id="promptText" readonly></textarea>
+      </details>
+      <label for="setTitle">Set title <span class="hint">Optional if the text includes a title</span></label>
+      <input type="text" id="setTitle" placeholder="e.g. Unit 3 · At the park">
+      <div class="author-row import-row">
+        <label for="vocabInput">Activity text</label>
+        <button type="button" class="secondary" id="chooseFile">Upload .txt</button>
+        <input type="file" id="lessonFile" hidden accept=".txt,text/plain">
+      </div>
+      <textarea id="vocabInput" spellcheck="false" placeholder="Paste your lesson here, or upload a .txt file.&#10;&#10;[True or false]&#10;A duck can swim. | True&#10;&#10;[Word scramble]&#10;duck | A bird that swims"></textarea>
+      <div id="detected" role="status">Mix activities in any order. You can also paste a list of word and definition pairs.</div>
+      <div class="author-row">
+        <button type="button" class="secondary" id="previewSet">Preview &amp; play</button>
+        <button type="button" id="saveVocab" onclick="saveVocabSet()">Save Activity Set</button>
+      </div>
       <div id="setStatus" role="status" aria-live="polite"></div>
-    </div>
+    </section>
+    <dialog id="lessonPreview" aria-labelledby="previewTitle">
+      <div class="author-row preview-head">
+        <strong id="previewTitle">Practice preview</strong>
+        <button type="button" class="secondary" id="closePreview">Close</button>
+      </div>
+      <label for="roundPicker" class="preview-label">Try a round · no scores saved</label>
+      <select id="roundPicker"></select>
+      <div id="previewActivity" class="activity"></div>
+      <details id="previewKey">
+        <summary>Show answer</summary>
+        <p id="keyText"></p>
+      </details>
+      <p id="previewResult" role="status"></p>
+      <div class="author-row preview-nav">
+        <button type="button" class="secondary" id="previousRound">Back</button>
+        <button type="button" class="secondary" id="resetRound">Try again</button>
+        <button type="button" id="nextRound">Next</button>
+      </div>
+    </dialog>
 
     <!-- LEADERBOARDS -->
     <div class="card">
@@ -94,10 +138,78 @@
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="activities.js"></script>
+  <script src="rounds.js"></script>
   <script src="rooms.js"></script>
   <script src="firebase-config.js"></script>
   <script src="vocabulary.js"></script>
   <script src="vocab-hub.js"></script>
+  <script type="text/plain" id="lessonExample">
+Title: Grade 3 • A day at the park
+
+[Multiple choice]
+What do we wear on our feet? | Shoes | Gloves | Hats | Scarves
+
+[True or false]
+A duck can swim. | True
+
+[Fill in the blank]
+A bird can ___ in the sky. | fly
+
+[Match words and definitions]
+bench | A long seat
+pond | A small area of water
+path | A place to walk
+
+[Spelling]
+grass | The green plants under your feet at the park
+
+[Synonyms and antonyms]
+synonym | quick | fast | cold | slow | heavy
+
+[Sentence completion]
+After we play, we wash our ___. | hands | kites | clouds
+
+[Reading comprehension]
+Passage: Ali and Sami went to the park. Ali flew a red kite. Sami fed the ducks.
+Who fed the ducks? | Sami | Ali | Both boys
+
+[Grammar correction]
+She walk to the park. | She walks to the park.
+
+[Word scramble]
+swing | You sit on it and move back and forth.
+
+[Hangman]
+tree | It has a trunk and leaves.
+
+[Memory matching]
+sun | It gives us light
+rain | Water from clouds
+wind | Air that moves
+
+[Word search]
+leaf, frog, ball, duck
+
+[Crossword]
+kite | You fly it on a string
+tree | A tall plant with a trunk
+bird | An animal with feathers
+nest | A bird's home
+
+[Odd one out]
+Which one is not an animal? | Bench | Duck | Frog | Dog
+
+[Guess the word]
+umbrella | You hold it above your head when it rains.
+
+[Sentence scramble]
+We play in the park.
+
+[Missing letters]
+flower | A colorful part of a plant
+  </script>
+  <script src="author.js"></script>
   <script>
     const launchRoom = document.getElementById('launchGrade');
     const boardRoom = document.getElementById('lbGrade');
@@ -165,7 +277,7 @@
     function launchGame() {
       const room = document.getElementById('launchGrade').value;
       const setId = document.getElementById('launchSet').value;
-      if (!setId) return alert('Please create and select a vocabulary set first.');
+      if (!setId) return alert('Please create and select an activity set first.');
       const query = new URLSearchParams({ room, set: setId });
       if (isLocalSet(setId)) query.set('local', '1');
       window.location.href = 'host.html?' + query;
@@ -184,9 +296,15 @@
           return;
         }
         const sorted = Object.entries(data).sort((a, b) => b[1] - a[1]);
-        list.innerHTML = sorted.map(([name, pts], i) =>
-          `<div class="lb-item"><span><strong>#${i + 1}</strong> ${name}</span><span>${pts} pts</span></div>`
-        ).join('');
+        list.replaceChildren(...sorted.map(([name, pts], i) => {
+          const row = document.createElement('div');
+          row.className = 'lb-item';
+          const student = document.createElement('span'), score = document.createElement('span');
+          student.textContent = '#' + (i + 1) + ' ' + name;
+          score.textContent = pts + ' pts';
+          row.append(student,score);
+          return row;
+        }));
       });
     }
 

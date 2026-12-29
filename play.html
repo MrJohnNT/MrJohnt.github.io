@@ -12,12 +12,11 @@
     input { width: 100%; padding: 14px; font-size: 1.2rem; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: #fff; margin: 14px 0; text-align: center; }
     button { width: 100%; padding: 16px; font-size: 1.15rem; font-weight: 800; border: none; border-radius: 12px; cursor: pointer; margin-top: 10px; }
     .btn-join { background: #38bdf8; color: #0f172a; }
-    .opt-0 { background: #ef4444; color: #fff; } .opt-1 { background: #3b82f6; color: #fff; }
-    .opt-2 { background: #eab308; color: #0f172a; } .opt-3 { background: #22c55e; color: #052e16; }
     .marble-badge { display: inline-block; background: #334155; padding: 8px 18px; border-radius: 20px; font-weight: 700; color: #facc15; margin-bottom: 16px; }
   </style>
+  <link rel="stylesheet" href="activities.css">
 </head>
-<body>
+<body class="student">
   <!-- JOIN SCREEN -->
   <div id="joinView" class="card">
     <h1 style="color:#38bdf8; margin-top:0;">Join Marble Race</h1>
@@ -30,18 +29,20 @@
   <div id="waitView" class="card hidden">
     <div class="marble-badge">Marbles: <span id="marbleCount">0</span></div>
     <h2 id="statusTitle">You're in!</h2>
-    <p id="statusMsg" style="color:#94a3b8;">Watch the main screen for the next question.</p>
+    <p id="statusMsg" style="color:#94a3b8;">Watch the main screen for the next round.</p>
   </div>
 
   <!-- QUESTION SCREEN -->
   <div id="answerView" class="card hidden">
     <div class="marble-badge">Marbles: <span id="marbleCountQ">0</span></div>
-    <h2 id="studentWord" style="color:#38bdf8;">Word</h2>
-    <div id="answerButtons"></div>
+    <div id="activityKind"></div>
+    <div class="activity" id="answerButtons"></div>
   </div>
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="activities.js"></script>
+  <script src="rounds.js"></script>
   <script src="rooms.js"></script>
   <script src="firebase-config.js"></script>
   <script>
@@ -53,6 +54,7 @@
     let playerId = null;
     let totalMarbles = 0;
     let lastAnsweredQ = -1;
+    let currentRound = null;
 
     function showView(id) {
       ['joinView', 'waitView', 'answerView'].forEach(v => {
@@ -78,16 +80,22 @@
         if (!state) return;
 
         if (state.phase === 'lobby') {
+          lastAnsweredQ = -1;
+          currentRound = null;
           showView('waitView');
           document.getElementById('statusTitle').textContent = `Welcome, ${name}!`;
-          document.getElementById('statusMsg').textContent = 'Waiting for your teacher to start the quiz...';
+          document.getElementById('statusMsg').textContent = 'Waiting for your teacher to start…';
         } else if (state.phase === 'question' && state.qIndex !== lastAnsweredQ) {
+          if (currentRound === state.qIndex) return;
+          currentRound = state.qIndex;
           showView('answerView');
-          document.getElementById('studentWord').textContent = state.word;
-          document.getElementById('answerButtons').innerHTML = state.options.map((opt, i) =>
-            `<button class="opt-${i}" onclick="submitAnswer(${i}, ${state.correctIndex}, ${state.startTime}, ${state.qIndex})">${['A', 'B', 'C', 'D'][i]}. ${opt}</button>`
-          ).join('');
+          document.getElementById('activityKind').textContent = Activities.names[state.type] || 'Multiple choice';
+          Rounds.render(document.getElementById('answerButtons'),state,correct=>{
+            if (currentRound !== state.qIndex || lastAnsweredQ === state.qIndex) return;
+            submitAnswer(correct,state.startTime,state.qIndex);
+          });
         } else if (state.phase === 'race') {
+          currentRound = null;
           showView('waitView');
           document.getElementById('statusTitle').textContent = 'Marble Race Started!';
           document.getElementById('statusMsg').textContent = `Watch the board! You have ${Math.max(1, totalMarbles)} marble(s) racing.`;
@@ -99,17 +107,17 @@
       });
     }
 
-    function submitAnswer(chosen, correct, startTime, qIndex) {
+    function submitAnswer(correct, startTime, qIndex) {
       lastAnsweredQ = qIndex;
       showView('waitView');
-      if (chosen === correct) {
+      if (correct) {
         const elapsed = (Date.now() - startTime) / 1000;
         const earned = elapsed < 4 ? 5 : (elapsed < 8 ? 3 : 1);
         totalMarbles += earned;
         db.ref(`rooms/${room}/players/${playerId}/marbles`).set(totalMarbles);
         updateMarblesDisplay();
         document.getElementById('statusTitle').textContent = `Correct! +${earned} Marbles`;
-        document.getElementById('statusMsg').textContent = 'Waiting for the next question...';
+        document.getElementById('statusMsg').textContent = 'Waiting for the next round…';
       } else {
         document.getElementById('statusTitle').textContent = 'Not quite!';
         document.getElementById('statusMsg').textContent = 'No marbles this round. Get ready for the next one!';

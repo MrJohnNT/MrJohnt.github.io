@@ -24,7 +24,8 @@ function renderSets(selected = setMenu.value) {
   const choices = [];
   for (const [id, set] of available) {
     const label = isLocalSet(id) ? ' · this browser' : '';
-    choices.push(new Option(`${set.title} (${set.items.length} words)${label}`, id));
+    const size = set.format === 2 ? set.count + (set.count === 1 ? ' round' : ' rounds') : set.items.length + ' words';
+    choices.push(new Option(`${set.title} (${size})${label}`, id));
   }
   if (!choices.length) choices.push(new Option(cloudReady ? 'No sets yet — create one below!' : 'Loading sets…', ''));
   setMenu.replaceChildren(...choices);
@@ -65,14 +66,15 @@ function saveVocabSet() {
   const words = document.getElementById('vocabInput');
   let set;
   try {
-    set = parseVocabulary(title.value, words.value);
+    set = Activities.prepare(title.value, words.value);
   } catch (error) {
     setStatus.textContent = error.message;
     return;
   }
   // Reuse the same key for retries, including after refresh.
   const match = [...localSets].find(([id, saved]) =>
-    isLocalSet(id) && saved.title === set.title && JSON.stringify(saved.items) === JSON.stringify(set.items));
+    isLocalSet(id) && saved.title === set.title && saved.source === set.source &&
+    JSON.stringify(saved.items) === JSON.stringify(set.items));
   let id = match?.[0];
   if (!id) {
     // Allocate an ID without sending a write. Backups also work if the SDK did not load.
@@ -118,6 +120,7 @@ async function saveVocabulary(id, set, form) {
     if (form && title.value === form.title && words.value === form.words) {
       title.value = '';
       words.value = '';
+      document.dispatchEvent(new Event('set-form-cleared'));
     }
   } catch (error) {
     cloudSets.delete(id);
