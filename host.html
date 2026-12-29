@@ -79,6 +79,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
   <script src="rooms.js"></script>
   <script src="firebase-config.js"></script>
+  <script src="vocabulary.js"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
     const room = pageRoom(params);
@@ -99,16 +100,27 @@
     db.ref(`rooms/${room}/state`).set({ phase: 'lobby', qIndex: -1 });
 
     // Load vocab set and build multiple choice questions
-    db.ref(`vocabSets/${setId}`).once('value').then(snap => {
-      const set = snap.val();
-      if (!set || !set.items) return alert('Vocabulary set not found.');
+    async function loadQuestions() {
+      const backup = readVocabularyBackup(setId);
+      let set = params.get('local') === '1' ? backup : null;
+      if (!set) {
+        try {
+          const snapshot = await db.ref('vocabSets').child(setId).once('value');
+          set = snapshot.val();
+        } catch {
+          if (!backup) return alert('Could not load the vocabulary set. Check your connection and return to the hub.');
+        }
+      }
+      if (!isVocabularySet(set)) set = backup;
+      if (!set) return alert('Vocabulary set not found. Open the hub in the browser where you saved it.');
       const allDefs = set.items.map(i => i.def);
       questions = set.items.map(item => {
         const distractors = allDefs.filter(d => d !== item.def).sort(() => Math.random() - 0.5).slice(0, 3);
         const options = [item.def, ...distractors].sort(() => Math.random() - 0.5);
         return { word: item.word, options, correctIndex: options.indexOf(item.def) };
       });
-    });
+    }
+    loadQuestions();
 
     // Listen for players joining
     db.ref(`rooms/${room}/players`).on('value', snap => {

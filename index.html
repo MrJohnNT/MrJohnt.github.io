@@ -27,8 +27,8 @@
     summary { color: #7dd3fc; font-weight: 600; cursor: pointer; }
     #classForm { align-items: end; }
     #classForm .col { flex: 1 1 110px; min-width: 0; }
-    #classStatus { color: #cbd5e1; margin-top: 8px; }
-    #classStatus:empty { display: none; }
+    #classStatus, #setStatus { color: #cbd5e1; margin-top: 8px; }
+    #classStatus:empty, #setStatus:empty { display: none; }
     button:disabled { opacity: .65; cursor: wait; }
   </style>
 </head>
@@ -47,6 +47,8 @@
         <div class="col">
           <label for="launchSet">Select Vocabulary Set</label>
           <select id="launchSet"><option value="">Loading sets...</option></select>
+          <div class="hint" id="setWarning" role="status"></div>
+          <button type="button" id="retryVocab" hidden onclick="retryVocabulary()">Retry online save</button>
         </div>
       </div>
       <button class="btn-green" onclick="launchGame()">Open Projector Screen (Host Game)</button>
@@ -73,10 +75,11 @@
       <h2>2. Create a Vocabulary Set</h2>
       <label for="setTitle">Set Title (e.g., Unit 3 Animals)</label>
       <input type="text" id="setTitle" placeholder="Enter set title...">
-      <label for="vocabInput">Words & Definitions (one per line, separated by a dash)</label>
+      <label for="vocabInput">Words &amp; Definitions (one pair per line)</label>
       <textarea id="vocabInput" placeholder="Apple - A red or green fruit&#10;Sun - The star at the center of our solar system&#10;Ocean - A very large body of salt water&#10;Library - A place where you borrow books"></textarea>
-      <div class="hint">Add at least 4 words so the game can automatically build 4-choice quiz questions.</div>
-      <button onclick="saveVocabSet()">Save Vocabulary Set</button>
+      <div class="hint">Add at least 4 pairs. Separate each word and definition with a dash, colon or tab.</div>
+      <button type="button" id="saveVocab" onclick="saveVocabSet()">Save Vocabulary Set</button>
+      <div id="setStatus" role="status" aria-live="polite"></div>
     </div>
 
     <!-- LEADERBOARDS -->
@@ -93,6 +96,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <script src="rooms.js"></script>
   <script src="firebase-config.js"></script>
+  <script src="vocabulary.js"></script>
+  <script src="vocab-hub.js"></script>
   <script>
     const launchRoom = document.getElementById('launchGrade');
     const boardRoom = document.getElementById('lbGrade');
@@ -157,49 +162,13 @@
       });
     }
 
-    function loadSets() {
-      db.ref('vocabSets').on('value', snap => {
-        const select = document.getElementById('launchSet');
-        select.innerHTML = '';
-        const data = snap.val();
-        if (!data) {
-          select.innerHTML = '<option value="">No sets yet — create one below!</option>';
-          return;
-        }
-        Object.entries(data).forEach(([id, set]) => {
-          const opt = document.createElement('option');
-          opt.value = id;
-          opt.textContent = `${set.title} (${set.items.length} words)`;
-          select.appendChild(opt);
-        });
-      });
-    }
-
-    function saveVocabSet() {
-      const title = document.getElementById('setTitle').value.trim();
-      const raw = document.getElementById('vocabInput').value.trim();
-      if (!title || !raw) return alert('Please enter a title and vocabulary words.');
-
-      const items = raw.split('\n').map(line => {
-        const parts = line.split('-');
-        if (parts.length < 2) return null;
-        return { word: parts[0].trim(), def: parts.slice(1).join('-').trim() };
-      }).filter(Boolean);
-
-      if (items.length < 4) return alert('Please enter at least 4 lines in "Word - Definition" format.');
-
-      db.ref('vocabSets').push({ title, items }).then(() => {
-        alert('Vocabulary set saved!');
-        document.getElementById('setTitle').value = '';
-        document.getElementById('vocabInput').value = '';
-      });
-    }
-
     function launchGame() {
       const room = document.getElementById('launchGrade').value;
       const setId = document.getElementById('launchSet').value;
       if (!setId) return alert('Please create and select a vocabulary set first.');
-      window.location.href = `host.html?room=${room}&set=${setId}`;
+      const query = new URLSearchParams({ room, set: setId });
+      if (isLocalSet(setId)) query.set('local', '1');
+      window.location.href = 'host.html?' + query;
     }
 
     let currentLbRef = null;
@@ -229,9 +198,13 @@
     }
 
     renderRooms({});
-    watchClasses();
     loadSets();
-    loadLeaderboard();
+    if (typeof db !== 'undefined') {
+      watchClasses();
+      loadLeaderboard();
+    } else {
+      classStatus.textContent = 'Live games are unavailable. Check your connection and reload.';
+    }
   </script>
 </body>
 </html>
