@@ -23,6 +23,13 @@
     .col { flex: 1; min-width: 240px; }
     .lb-item { display: flex; justify-content: space-between; padding: 10px 14px; background: #0f172a; border-radius: 8px; margin-top: 8px; }
     .hint { font-size: 0.85rem; color: #94a3b8; margin-top: 4px; }
+    details { margin-top: 18px; border-top: 1px solid #334155; padding-top: 14px; }
+    summary { color: #7dd3fc; font-weight: 600; cursor: pointer; }
+    #classForm { align-items: end; }
+    #classForm .col { flex: 1 1 110px; min-width: 0; }
+    #classStatus { color: #cbd5e1; margin-top: 8px; }
+    #classStatus:empty { display: none; }
+    button:disabled { opacity: .65; cursor: wait; }
   </style>
 </head>
 <body>
@@ -34,15 +41,8 @@
       <h2>1. Launch a Live Game</h2>
       <div class="row">
         <div class="col">
-          <label for="launchGrade">Select Grade Room</label>
-          <select id="launchGrade">
-            <option value="grade1">Grade 1</option>
-            <option value="grade2">Grade 2</option>
-            <option value="grade3">Grade 3</option>
-            <option value="grade4">Grade 4</option>
-            <option value="grade5">Grade 5</option>
-            <option value="grade6">Grade 6</option>
-          </select>
+          <label for="launchGrade">Select Grade or Class</label>
+          <select id="launchGrade"></select>
         </div>
         <div class="col">
           <label for="launchSet">Select Vocabulary Set</label>
@@ -50,6 +50,22 @@
         </div>
       </div>
       <button class="btn-green" onclick="launchGame()">Open Projector Screen (Host Game)</button>
+      <details>
+        <summary>Add a class</summary>
+        <div class="hint">Each class has its own game room and leaderboard. You can still play with a whole grade.</div>
+        <form id="classForm" class="row">
+          <div class="col">
+            <label for="classGrade">Grade</label>
+            <select id="classGrade" required></select>
+          </div>
+          <div class="col">
+            <label for="classLetter">Section</label>
+            <select id="classLetter" required></select>
+          </div>
+          <button id="addClass" type="submit" disabled>Add class</button>
+        </form>
+      </details>
+      <div id="classStatus" role="status"></div>
     </div>
 
     <!-- CREATE VOCABULARY SET -->
@@ -65,25 +81,82 @@
 
     <!-- LEADERBOARDS -->
     <div class="card">
-      <h2>3. Grade Leaderboards</h2>
+      <h2>3. Grade and Class Leaderboards</h2>
       <label for="lbGrade">View Room</label>
-      <select id="lbGrade" onchange="loadLeaderboard()">
-        <option value="grade1">Grade 1</option>
-        <option value="grade2">Grade 2</option>
-        <option value="grade3">Grade 3</option>
-        <option value="grade4">Grade 4</option>
-        <option value="grade5">Grade 5</option>
-        <option value="grade6">Grade 6</option>
-      </select>
+      <select id="lbGrade" onchange="loadLeaderboard()"></select>
       <div id="lbList" style="margin-top:12px;">Loading...</div>
-      <button class="btn-red" onclick="clearLeaderboard()">Clear This Grade's Leaderboard</button>
+      <button class="btn-red" onclick="clearLeaderboard()">Clear This Room’s Leaderboard</button>
     </div>
   </div>
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="rooms.js"></script>
   <script src="firebase-config.js"></script>
   <script>
+    const launchRoom = document.getElementById('launchGrade');
+    const boardRoom = document.getElementById('lbGrade');
+    const classGrade = document.getElementById('classGrade');
+    const classLetter = document.getElementById('classLetter');
+    const classStatus = document.getElementById('classStatus');
+    const addClass = document.getElementById('addClass');
+
+    for (const grade of gradeRooms) classGrade.add(new Option(roomName(grade), grade));
+    for (const letter of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+      classLetter.add(new Option(letter, letter.toLowerCase()));
+    }
+
+    function renderRooms(sections) {
+      const ids = Object.keys(sections).filter(id => isClassRoom(id) && sections[id] === true).sort();
+      const rooms = gradeRooms.flatMap(grade => [grade, ...ids.filter(id => id.startsWith(grade + '-'))]);
+      const oldBoard = boardRoom.value;
+      for (const select of [launchRoom, boardRoom]) {
+        const previous = select.value;
+        select.replaceChildren(...rooms.map(id => new Option(roomName(id), id)));
+        if (rooms.includes(previous)) select.value = previous;
+      }
+      if (oldBoard && oldBoard !== boardRoom.value) loadLeaderboard();
+    }
+
+    function watchClasses() {
+      const sections = db.ref('classSections');
+      let saving = false;
+      let available = false;
+      sections.on('value', snapshot => {
+        renderRooms(snapshot.val() || {});
+        available = true;
+        addClass.disabled = saving;
+      }, () => {
+        available = false;
+        addClass.disabled = true;
+        classStatus.textContent = 'Could not load classes. Check Firebase permissions and reload.';
+      });
+
+      document.getElementById('classForm').addEventListener('submit', async event => {
+        event.preventDefault();
+        if (saving || !available) return;
+        const id = classGrade.value + '-' + classLetter.value;
+        if (!isClassRoom(id)) return;
+        if (Array.from(launchRoom.options).some(option => option.value === id)) {
+          classStatus.textContent = roomName(id) + ' already exists.';
+          return;
+        }
+        saving = true;
+        addClass.disabled = true;
+        classStatus.textContent = 'Saving ' + roomName(id) + '…';
+        try {
+          // A single flag per class allows concurrent additions without touching game data.
+          await sections.child(id).set(true);
+          classStatus.textContent = roomName(id) + ' added. Select it above to start a game.';
+        } catch {
+          classStatus.textContent = 'Could not save ' + roomName(id) + '. Check Firebase permissions and try again.';
+        } finally {
+          saving = false;
+          addClass.disabled = !available;
+        }
+      });
+    }
+
     function loadSets() {
       db.ref('vocabSets').on('value', snap => {
         const select = document.getElementById('launchSet');
@@ -138,7 +211,7 @@
         const list = document.getElementById('lbList');
         const data = snap.val();
         if (!data) {
-          list.innerHTML = '<div class="hint">No scores recorded yet for this grade.</div>';
+          list.innerHTML = '<div class="hint">No scores recorded yet for this room.</div>';
           return;
         }
         const sorted = Object.entries(data).sort((a, b) => b[1] - a[1]);
@@ -150,11 +223,13 @@
 
     function clearLeaderboard() {
       const room = document.getElementById('lbGrade').value;
-      if (confirm(`Clear all leaderboard scores for ${room}?`)) {
+      if (confirm(`Clear all leaderboard scores for ${roomName(room)}?`)) {
         db.ref(`rooms/${room}/leaderboard`).remove();
       }
     }
 
+    renderRooms({});
+    watchClasses();
     loadSets();
     loadLeaderboard();
   </script>

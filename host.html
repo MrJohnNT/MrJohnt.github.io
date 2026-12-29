@@ -77,12 +77,13 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+  <script src="rooms.js"></script>
   <script src="firebase-config.js"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
-    const room = params.get('room') || 'grade1';
+    const room = pageRoom(params);
     const setId = params.get('set');
-    document.getElementById('roomLabel').textContent = room.toUpperCase();
+    document.getElementById('roomLabel').textContent = roomName(room);
 
     const baseUrl = window.location.href.substring(0, window.location.href.lastIndexOf('/'));
     const playUrl = `${baseUrl}/play.html?room=${room}`;

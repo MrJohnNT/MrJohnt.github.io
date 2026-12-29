@@ -42,11 +42,12 @@
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="rooms.js"></script>
   <script src="firebase-config.js"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
-    const room = params.get('room') || 'grade1';
-    document.getElementById('roomTag').textContent = `Room: ${room.toUpperCase()}`;
+    const room = pageRoom(params);
+    document.getElementById('roomTag').textContent = `Room: ${roomName(room)}`;
 
     const colors = ['#f87171', '#fb923c', '#facc15', '#4ade80', '#2dd4bf', '#38bdf8', '#a78bfa', '#f472b6'];
     let playerId = null;
